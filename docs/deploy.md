@@ -187,6 +187,9 @@ before it ends; the DNS record must already point at the server (or the CDN), an
 Let's Encrypt allows 5 certificates alike a week: for tests that obtain them again and again,
 `INATRACE_TLS=acme-staging` uses its staging instead, with far higher limits and a CA no browser
 trusts; back to `acme`, the production certificate kept in the volume is used again.
+In every mode Caddy speaks TLS 1.3 only, so each handshake can use the post-quantum hybrid
+key exchange (X25519MLKEM768) its Go toolchain turns on by default; browsers and mobile systems
+have spoken 1.3 since 2018, and a client that cannot is refused.
 
 ### Database engine
 

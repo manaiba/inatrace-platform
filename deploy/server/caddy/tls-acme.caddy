@@ -1,1 +1,7 @@
 # Let's Encrypt, renewed by Caddy: the default for a domain.
+tls {
+	# TLS 1.3 only: every handshake can use the post-quantum hybrid key exchange
+	# (X25519MLKEM768), on by default in Caddy's Go toolchain. Browsers and mobile
+	# systems have spoken 1.3 since 2018.
+	protocols tls1.3
+}

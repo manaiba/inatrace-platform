@@ -27,7 +27,8 @@ reason.
 - **The edge always serves HTTPS and names the client itself.** Caddy (certificates without
   extra tools) replaces `X-Forwarded-For` with the one address it trusts, since the backend reads
   the first one; behind a CDN, a secret header rather than its address ranges ties the server to
-  it. Let's Encrypt for a domain, self-signed for an IP address.
+  it. Let's Encrypt for a domain, self-signed for an IP address. TLS 1.3 only, so the key
+  exchange is post-quantum (hybrid X25519MLKEM768) with every current client.
 - **Monitoring is Beszel, optional, and only through ssh.** Open source (MIT), widely used, about
   20 MB, a dashboard ready to use without setup: of the server and its containers, not of the
   application (no custom metrics; Prometheus and Grafana could join for that). Never published:
