@@ -14,6 +14,21 @@ inatrace smoke --lifecycle           # also stop and start what runs from images
 inatrace smoke -- -k api             # extra pytest options after --
 ```
 
+The traceability journey is opt-in because it needs the development mock
+scenario. Against a stack that already has it:
+
+```
+inatrace smoke -- --journey-url http://127.0.0.1:8000 -k journey -v
+```
+
+On a disposable local dev stack, `--seed-journey` loads the mock scenario from
+`smoke-tests/fixtures/mockup/` first. It is never removed afterwards, so do not
+use it on a shared database:
+
+```
+inatrace smoke -- --seed-journey -k journey -v
+```
+
 The first run installs the test dependencies (the `smoke` group in `pyproject.toml`) and the
 Chromium build Playwright drives, about 150 MB in `~/.cache/ms-playwright`. Its system libraries
 come with the dev container; on your machine they are a
@@ -30,6 +45,7 @@ every check passes.
 | File storage | upload; download returns the same bytes; file on the storage volume | always (volume: image) |
 | Web | `index.html`; deep links; bundles; `env.js` generated from the image's environment; nginx non-root, no nginx errors | always (env.js, nginx: image) |
 | Browser | login page without JavaScript errors; runtime settings; login through the UI | always |
+| Journey | farmer/plot, purchase, payment, processing and the public label through the UI, against the mock scenario | opt-in: `--journey-url` or `--seed-journey` |
 | Lifecycle | stop on SIGTERM, start again; login and uploaded file after the restart; not killed for memory | `--lifecycle`, image only |
 | Deployment | the certificate visitors get valid (behind a CDN, the CDN's), and the server's own valid and not expiring (with a domain; not with Let's Encrypt's staging); HTTP redirects to HTTPS; without the secret header the site refuses (with one); Caddy's admin API off; backend and frontend run the images in `.env`; every container not root, capabilities dropped, no new privileges, healthy; a backup newer than `INATRACE_BACKUP_DAYS` (a deployment less than a day old may have none yet), and one scheduled (`INATRACE_BACKUP_SCHEDULE`); disk under 90% | `deploy smoke` only |
 
@@ -63,11 +79,15 @@ the image's volume), and their e-mails in Mailpit. Your own data is never touche
 Activation is the one step outside the API, because it needs an admin: the tests set the user
 `ACTIVE` in the database after confirming the e-mail.
 
+The opt-in journey is read-only. `--seed-journey` loads the development mock scenario and
+intentionally leaves it in place; use it only on a stack you can discard.
+
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `smoke-tests/conftest.py` | options, fixtures (stack, user, upload, browser), the cleanup and the report |
+| `smoke-tests/conftest.py` | options, fixtures (stack, user, upload, browser, journey), the cleanup and the report |
+| `smoke-tests/fixtures/mockup/` | the development scenario used by the opt-in journey |
 | `smoke-tests/common/stack.py` | what the tests run against, the dev stack or a deployment: its address, its containers (docker here or over ssh), SQL |
 | `smoke-tests/common/mailpit.py` | Mailpit's API: find an e-mail, read it, delete them |
 | `smoke-tests/tests/NN_area.py` | the checks, one file per area, in order; lifecycle last |

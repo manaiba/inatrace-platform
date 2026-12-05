@@ -19,13 +19,17 @@ from rich.console import Console
 from rich.table import Table
 
 from common.mailpit import Mailpit
-from common.stack import Service, Stack, target
+from common.stack import Host, Service, Stack, target
 
 log = logging.getLogger("smoke")
 
 # Everything the tests create is named with this prefix, so the cleanup finds it.
 PREFIX = "smoke-"
 EMAIL_LIKE = f"{PREFIX}%@example.com"
+MOCK_EMAIL = "mock.admin@inatrace.local"
+MOCK_PASSWORD = "password"
+MOCK_LABEL = "mockcafeserraazul2026"
+MOCK_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mockup"
 
 
 def pytest_addoption(parser):
@@ -33,10 +37,14 @@ def pytest_addoption(parser):
                      help="also stop and start the services that run from images")
     parser.addoption("--boot-timeout", type=int, default=180,
                      help="seconds to wait for the backend to answer")
+    parser.addoption("--journey-url", default=None,
+                     help="run the browser journey against this URL instead of the dev stack")
+    parser.addoption("--seed-journey", action="store_true",
+                     help="load the mock scenario into a disposable local dev stack")
 
 
 # Fixtures that create data, and the tests that restart services.
-WRITES = {"credentials", "session", "uploaded", "mailpit"}
+WRITES = {"credentials", "session", "uploaded", "mailpit", "mock_scenario"}
 _target: Stack | None = None
 
 
@@ -204,6 +212,85 @@ def page(browser, stack):
     context.close()
 
 
+@pytest.fixture(scope="session")
+def journey_stack(request):
+    """The journey target: --journey-url when given, otherwise the dev stack."""
+    url = request.config.getoption("--journey-url")
+    if url:
+        return Stack(Host(), url)
+    if not request.config.getoption("--seed-journey"):
+        pytest.skip("browser journey is opt-in: pass --journey-url or --seed-journey")
+    return request.getfixturevalue("stack")
+
+
+@pytest.fixture
+def journey_page(browser, journey_stack, request):
+    """A fresh browser page for the journey; `page.errors` collects JavaScript errors.
+
+    A failing journey leaves a Playwright trace under `target/journey-artifacts/`.
+    """
+    context = journey_stack.browser_context(browser)
+    context.tracing.start(screenshots=True, snapshots=True, sources=True)
+    page = context.new_page()
+    page.errors = []
+    page.on("pageerror", lambda error: page.errors.append(f"pageerror: {error}"))
+    page.on("console", lambda message: message.type == "error"
+            and page.errors.append(f"console: {message.text}"))
+    yield page
+    report = getattr(request.node, "rep_call", None)
+    if report is not None and report.failed:
+        folder = Path("target") / "journey-artifacts"
+        folder.mkdir(parents=True, exist_ok=True)
+        trace = folder / f"{request.node.name}.zip"
+        context.tracing.stop(path=str(trace))
+        print(f"journey trace: {trace}")
+    else:
+        context.tracing.stop()
+    context.close()
+
+
+def mock_label_is_public(stack: Stack) -> bool:
+    try:
+        response = stack.http.get(f"{stack.base_url}/api/public/product/label/{MOCK_LABEL}", timeout=30)
+    except requests.RequestException:
+        return False
+    return response.status_code == 200
+
+
+@pytest.fixture(scope="session")
+def mock_scenario(journey_stack, request):
+    """The mock traceability scenario and its company credentials.
+
+    The journey is opt-in: run it with --journey-url against a stack that already has
+    the mock data, or with --seed-journey on a disposable local dev stack. The seed is
+    idempotent but is never removed, so do not use it on a shared database.
+    """
+    seed = request.config.getoption("--seed-journey")
+    if not request.config.getoption("--journey-url") and not seed:
+        pytest.skip("browser journey is opt-in: pass --journey-url or --seed-journey")
+    if seed:
+        if request.config.getoption("--journey-url"):
+            pytest.skip("--seed-journey needs the local dev stack; load the SQL into the target database")
+        if not journey_stack.writes:
+            pytest.skip("refusing to seed a read-only stack")
+        # The fixtures are idempotent; load the whole scenario even when the label
+        # already exists, so a partially seeded stack cannot pass as complete.
+        for name in ("MOCKUP_INATRACE.sql", "MOCKUP_INATRACE_PROCESSING.sql", "MOCKUP_INATRACE_PUBLIC.sql"):
+            path = MOCK_FIXTURES / name
+            if not path.is_file():
+                pytest.fail(f"missing mock fixture {path}")
+            journey_stack.sql(path.read_text())
+        if not mock_label_is_public(journey_stack):
+            pytest.fail("the mock scenario was seeded but its public label is still unavailable")
+    elif not mock_label_is_public(journey_stack):
+        pytest.skip("the mock scenario is not loaded; load sql/MOCKUP_INATRACE*.sql or pass --seed-journey")
+    session = journey_stack.login(MOCK_EMAIL, MOCK_PASSWORD)
+    profile = session.get(f"{journey_stack.base_url}/api/user/profile", timeout=30)
+    if profile.status_code != 200:
+        pytest.fail(f"the mock scenario was seeded but {MOCK_EMAIL} cannot log in ({profile.status_code})")
+    return {"email": MOCK_EMAIL, "password": MOCK_PASSWORD, "session": session}
+
+
 # --- report ---------------------------------------------------------------------------------
 
 @pytest.fixture
@@ -215,7 +302,7 @@ def detail(record_property):
 SECTIONS = {
     "01_images": "Images", "02_database": "Database", "03_api": "API",
     "04_storage": "File storage", "05_web": "Web", "06_browser": "Browser",
-    "07_lifecycle": "Lifecycle", "08_deployment": "Deployment",
+    "07_lifecycle": "Lifecycle", "08_deployment": "Deployment", "09_journeys": "Journey",
 }
 STYLE = {"passed": "[green]✔ pass[/]", "failed": "[red]✘ fail[/]", "skipped": "[yellow]↷ skip[/]",
          "error": "[red]✘ error[/]"}
@@ -233,6 +320,7 @@ def emit(event: str, **fields) -> None:
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     report = (yield).get_result()
+    setattr(item, f"rep_{report.when}", report)
     failed_setup = report.when == "setup" and report.outcome != "passed"
     if report.when != "call" and not failed_setup:
         return
