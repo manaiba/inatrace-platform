@@ -398,6 +398,16 @@ another. `delete` shows what it would remove and how many are left, and asks fir
 (`--auto-approve` skips that, `-n` only shows); it never removes the last one left without
 `--force`.
 
+A backup is restorable when nothing writes while it runs: the database dump and the uploads
+archive are taken one after the other, so a write that lands between them can leave a row
+without its bytes. `backup.sh` checks every phase and publishes nothing unless both files are
+complete and readable, so a failed dump or archive leaves the previous backups alone;
+`restore.sh` validates both archives and the database engine before stopping the backend,
+extracts the uploads beside the live ones before replacing them, and on a later failure names
+the phase and leaves the backend stopped instead of claiming a restore that did not finish.
+The exact checks, the failure cases and the disposable stacks they run on (MySQL and
+PostgreSQL) are in [Backup and restore integrity tests](backup-restore-tests.md).
+
 ## The client's address
 
 The backend records who made each request (its request log, and errors), taking the first

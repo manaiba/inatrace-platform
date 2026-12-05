@@ -33,7 +33,7 @@ module-name = "inatrace"
 module-root = ""
 
 [tool.pytest.ini_options]
-testpaths = ["inatrace/tests", ".devcontainer/tests"]
+testpaths = ["inatrace/tests", ".devcontainer/tests", "integration-tests"]
 # .devcontainer/ scripts import their helpers as `common`, from their own directory.
 pythonpath = [".devcontainer"]
 # Lets the two tests/ packages coexist without a conftest hack.

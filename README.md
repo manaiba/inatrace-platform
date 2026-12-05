@@ -36,6 +36,7 @@ runs as `bin/inatrace`: [Getting started → On your machine](docs/getting-start
 | [Dev stack](docs/dev-stack.md) | Modes, running from your checkout, ports and links, data |
 | [Dev container](docs/dev-container.md) | Provisioning, ports, SSH agent, what persists, IDEs, troubleshooting |
 | [Smoke tests](docs/smoke-tests.md) | End-to-end checks of the running stack, or (only reading) of a deployment |
+| [Backup and restore tests](docs/backup-restore-tests.md) | Real `backup.sh`/`restore.sh` on disposable MySQL and PostgreSQL stacks: exact data and file recovery, corrupt pairs refused |
 | [CLI](docs/cli.md) | `inatrace`'s conventions (flags, dry runs, confirmation) and its `--json` events |
 | [Deploy](docs/deploy.md) | INATrace on a server you reach with ssh, or a local VM to try it: setup, updates, backups, HTTPS, the client's address, destroying it |
 | [Deploy example](docs/deploy-example-gcp-cloudflare.md) | One deploy from start to end: Google Cloud, Let's Encrypt, then Cloudflare in front |
